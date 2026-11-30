@@ -91,6 +91,7 @@ class MainActivity : Activity() {
 
             if (moduleDir != null) {
                 ModuleInfo.checkUpdate()?.let { update -> runOnUiThread { showUpdate(update) } }
+                KeyboxChecker.check()?.let { result -> runOnUiThread { showRevoked(result) } }
             }
         }.start()
 
@@ -99,6 +100,24 @@ class MainActivity : Activity() {
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2001)
         }
+    }
+
+    private fun showRevoked(result: KeyboxChecker.Result) {
+        if (!result.revoked || isFinishing || isDestroyed) return
+
+        val prefs = getSharedPreferences(App.PREFS, MODE_PRIVATE)
+        if (prefs.getString("revoked_dialog", null) == result.keyboxHash) return
+        prefs.edit().putString("revoked_dialog", result.keyboxHash).apply()
+
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Keybox revogado")
+            .setMessage(
+                "O Google revogou o keybox que está em uso" +
+                    (result.reason?.let { " (motivo: $it)" } ?: "") +
+                    ". O Play Integrity vai falhar até você trocar por outro."
+            )
+            .setPositiveButton("Ok", null)
+            .show()
     }
 
     private fun showUpdate(update: ModuleInfo.Update) {
