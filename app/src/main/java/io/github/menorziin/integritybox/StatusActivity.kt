@@ -105,13 +105,13 @@ class StatusActivity : Activity() {
 
                 moduleValue.text = when {
                     dir == null -> "Não encontrado (ou sem acesso root)"
-                    else -> "Versão ${prop?.get("version") ?: "?"}\n$dir"
+                    else -> "Versão ${prop?.get("version")?.removePrefix("v") ?: "?"}\n$dir"
                 }
 
                 updateValue.text = when {
                     dir == null -> "—"
                     update == null -> "Nenhuma versão nova encontrada"
-                    else -> "Versão ${update.version} disponível"
+                    else -> "Versão ${update.version.removePrefix("v")} disponível"
                 }
 
                 if (update != null && update.zipUrl.startsWith("https://")) {
@@ -144,6 +144,8 @@ class StatusActivity : Activity() {
         val time = getSharedPreferences(App.PREFS, Context.MODE_PRIVATE).getLong("last_check", 0)
         lastCheck.text = if (time == 0L) {
             "Ainda não houve checagem."
+        } else if (System.currentTimeMillis() - time < DateUtils.MINUTE_IN_MILLIS) {
+            "Última checagem: agora mesmo"
         } else {
             "Última checagem: " + DateUtils.getRelativeTimeSpanString(
                 time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS
