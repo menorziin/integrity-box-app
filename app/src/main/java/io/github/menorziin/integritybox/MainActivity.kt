@@ -88,7 +88,7 @@ class MainActivity : Activity() {
                 return@Thread
             }
 
-            val moduleDir = MODULE_DIRS.firstOrNull { SuFile("$it/webroot/index.html").isFile }
+            val moduleDir = findModuleDir()
             runOnUiThread {
                 if (moduleDir == null) {
                     showMessage("Módulo Integrity Box não encontrado.\n\nInstale o módulo e reinicie o aparelho.")
@@ -97,6 +97,27 @@ class MainActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+    // O id do módulo já mudou entre versões (integrity-box, playintegrityfix...),
+    // então procura pelo autor no module.prop em vez de confiar só no nome da pasta.
+    private fun findModuleDir(): String? {
+        MODULE_DIRS.firstOrNull { SuFile("$it/webroot/index.html").isFile }?.let { return it }
+
+        val script = """
+            for d in /data/adb/modules/* /data/adb/modules_update/*; do
+              [ -f "${'$'}d/webroot/index.html" ] || continue
+              if grep -qiE '^support=.*MeowDump|^author=.*(MEOW|Meow)|^name=.*Integrity' "${'$'}d/module.prop" 2>/dev/null; then
+                echo "${'$'}d"; break
+              fi
+            done
+        """.trimIndent()
+
+        return try {
+            Shell.cmd(script).exec().out.firstOrNull { it.isNotBlank() }?.trim()
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun showMessage(text: String) {
