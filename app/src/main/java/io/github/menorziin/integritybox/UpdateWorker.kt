@@ -14,18 +14,57 @@ import androidx.work.WorkerParameters
 class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
 
     override fun doWork(): Result {
-        val update = ModuleInfo.checkUpdate() ?: return Result.success()
-
         val prefs = applicationContext.getSharedPreferences(App.PREFS, Context.MODE_PRIVATE)
-        if (prefs.getLong("notified_code", 0) >= update.versionCode) return Result.success()
 
-        if (notify(applicationContext, update)) {
-            prefs.edit().putLong("notified_code", update.versionCode).apply()
+        ModuleInfo.checkUpdate()?.let { update ->
+            if (prefs.getLong("notified_code", 0) < update.versionCode && notify(applicationContext, update)) {
+                prefs.edit().putLong("notified_code", update.versionCode).apply()
+            }
         }
+
+        KeyboxChecker.check()?.let { result ->
+            if (result.revoked && prefs.getString("revoked_notified", null) != result.keyboxHash &&
+                notifyRevoked(applicationContext, result)
+            ) {
+                prefs.edit().putString("revoked_notified", result.keyboxHash).apply()
+            }
+        }
+
         return Result.success()
     }
 
     companion object {
+        private fun canNotify(context: Context): Boolean =
+            Build.VERSION.SDK_INT < 33 ||
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+        fun notifyRevoked(context: Context, result: KeyboxChecker.Result): Boolean {
+            if (!canNotify(context)) return false
+
+            val open = PendingIntent.getActivity(
+                context,
+                1,
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+
+            val notification = Notification.Builder(context, App.UPDATE_CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_box)
+                .setContentTitle("Seu keybox foi revogado")
+                .setContentText("O Google revogou o keybox atual. Troque por outro no Integrity Box.")
+                .setStyle(Notification.BigTextStyle().bigText(
+                    "O Google revogou o keybox atual" +
+                        (result.reason?.let { " (motivo: $it)" } ?: "") +
+                        ". O Play Integrity vai falhar até você trocar por outro no Integrity Box."
+                ))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build()
+
+            context.getSystemService(NotificationManager::class.java).notify(2, notification)
+            return true
+        }
+
         fun notify(context: Context, update: ModuleInfo.Update): Boolean {
             if (Build.VERSION.SDK_INT >= 33 &&
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
