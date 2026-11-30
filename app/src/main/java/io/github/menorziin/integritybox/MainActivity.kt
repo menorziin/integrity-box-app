@@ -35,6 +35,7 @@ class MainActivity : Activity() {
     companion object {
         const val HOST = "mui.kernelsu.org"
         private const val FILE_CHOOSER_REQUEST = 1001
+        const val EXTRA_SHOW_UPDATE = "show_update"
     }
 
     private lateinit var container: FrameLayout
@@ -104,16 +105,23 @@ class MainActivity : Activity() {
         if (isFinishing || isDestroyed) return
 
         val prefs = getSharedPreferences(App.PREFS, MODE_PRIVATE)
-        if (prefs.getLong("dialog_code", 0) >= update.versionCode) return
+        val fromNotification = intent.getBooleanExtra(EXTRA_SHOW_UPDATE, false)
+        if (!fromNotification && prefs.getLong("dialog_code", 0) >= update.versionCode) return
         prefs.edit().putLong("dialog_code", update.versionCode).apply()
 
         val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Atualização do Integrity Box")
-            .setMessage("A versão ${update.version} saiu. Você está na ${update.installedVersion}.\n\nBaixe o zip e instale pelo KernelSU.")
+            .setMessage("A versão ${update.version} saiu. Você está na ${update.installedVersion}.")
             .setNegativeButton("Depois", null)
 
-        if (update.zipUrl.startsWith("http")) {
-            dialog.setPositiveButton("Baixar") { _, _ -> openExternal(Uri.parse(update.zipUrl)) }
+        if (update.zipUrl.startsWith("https://")) {
+            dialog.setPositiveButton("Atualizar") { _, _ ->
+                startActivity(
+                    Intent(this, InstallActivity::class.java)
+                        .putExtra(InstallActivity.EXTRA_URL, update.zipUrl)
+                        .putExtra(InstallActivity.EXTRA_VERSION, update.version)
+                )
+            }
         }
         if (update.changelog.startsWith("http")) {
             dialog.setNeutralButton("Novidades") { _, _ -> openExternal(Uri.parse(update.changelog)) }

@@ -36,14 +36,16 @@ class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context,
             val open = PendingIntent.getActivity(
                 context,
                 0,
-                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                Intent(context, MainActivity::class.java)
+                    .putExtra(MainActivity.EXTRA_SHOW_UPDATE, true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
 
             val notification = Notification.Builder(context, App.UPDATE_CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_box)
                 .setContentTitle("Integrity Box ${update.version} disponível")
-                .setContentText("Você está na ${update.installedVersion}. Toque para ver.")
+                .setContentText("Você está na ${update.installedVersion}. Toque para atualizar.")
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build()
