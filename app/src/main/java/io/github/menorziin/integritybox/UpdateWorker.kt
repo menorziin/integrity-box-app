@@ -15,6 +15,7 @@ class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context,
 
     override fun doWork(): Result {
         val prefs = applicationContext.getSharedPreferences(App.PREFS, Context.MODE_PRIVATE)
+        prefs.edit().putLong("last_check", System.currentTimeMillis()).apply()
 
         ModuleInfo.checkUpdate()?.let { update ->
             if (prefs.getLong("notified_code", 0) < update.versionCode && notify(applicationContext, update)) {

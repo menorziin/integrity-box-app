@@ -42,11 +42,18 @@ jobs:
           name: IntegrityBox-${{ github.run_number }}
           path: out/*.apk
 
-      - name: Publish release
+      - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
         run: |
-          # A release da versão atual sempre aponta para o último commit
-          gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
-          gh release create "$TAG" out/*.apk --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            # Versão nova: release normal
+            gh release create "$TAG" out/*.apk --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+          else
+            # Mesma versão: o build vai para a tag dev, sem mexer na release
+            cp out/*.apk "out/IntegrityBox-dev.apk"
+            gh release delete dev --cleanup-tag --yes 2>/dev/null || true
+            gh release create dev out/IntegrityBox-dev.apk --target "$GITHUB_SHA" --prerelease \
+              --title "dev" --notes "Build de teste do commit ${GITHUB_SHA::7}."
+          fi
