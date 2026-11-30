@@ -1,9 +1,12 @@
 package io.github.menorziin.integritybox
 
 import android.annotation.SuppressLint
+import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -24,7 +27,6 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.webkit.WebViewAssetLoader
 import com.topjohnwu.superuser.Shell
-import com.topjohnwu.superuser.io.SuFile
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 
@@ -33,17 +35,6 @@ class MainActivity : Activity() {
     companion object {
         const val HOST = "mui.kernelsu.org"
         private const val FILE_CHOOSER_REQUEST = 1001
-
-        private val MODULE_DIRS = listOf(
-            "/data/adb/modules/integrity-box",
-            "/data/adb/modules/integrity_box",
-            "/data/adb/modules/IntegrityBox",
-        )
-
-        init {
-            Shell.enableVerboseLogging = false
-            Shell.setDefaultBuilder(Shell.Builder.create().setTimeout(15))
-        }
     }
 
     private lateinit var container: FrameLayout
@@ -88,7 +79,7 @@ class MainActivity : Activity() {
                 return@Thread
             }
 
-            val moduleDir = findModuleDir()
+            val moduleDir = ModuleInfo.findDir()
             runOnUiThread {
                 if (moduleDir == null) {
                     showMessage("Módulo Integrity Box não encontrado.\n\nInstale o módulo e reinicie o aparelho.")
@@ -96,28 +87,38 @@ class MainActivity : Activity() {
                     setupWebView(moduleDir)
                 }
             }
+
+            if (moduleDir != null) {
+                ModuleInfo.checkUpdate()?.let { update -> runOnUiThread { showUpdate(update) } }
+            }
         }.start()
+
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2001)
+        }
     }
 
-    // O id do módulo já mudou entre versões (integrity-box, playintegrityfix...),
-    // então procura pelo autor no module.prop em vez de confiar só no nome da pasta.
-    private fun findModuleDir(): String? {
-        MODULE_DIRS.firstOrNull { SuFile("$it/webroot/index.html").isFile }?.let { return it }
+    private fun showUpdate(update: ModuleInfo.Update) {
+        if (isFinishing || isDestroyed) return
 
-        val script = """
-            for d in /data/adb/modules/* /data/adb/modules_update/*; do
-              [ -f "${'$'}d/webroot/index.html" ] || continue
-              if grep -qiE '^support=.*MeowDump|^author=.*(MEOW|Meow)|^name=.*Integrity' "${'$'}d/module.prop" 2>/dev/null; then
-                echo "${'$'}d"; break
-              fi
-            done
-        """.trimIndent()
+        val prefs = getSharedPreferences(App.PREFS, MODE_PRIVATE)
+        if (prefs.getLong("dialog_code", 0) >= update.versionCode) return
+        prefs.edit().putLong("dialog_code", update.versionCode).apply()
 
-        return try {
-            Shell.cmd(script).exec().out.firstOrNull { it.isNotBlank() }?.trim()
-        } catch (_: Exception) {
-            null
+        val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Atualização do Integrity Box")
+            .setMessage("A versão ${update.version} saiu. Você está na ${update.installedVersion}.\n\nBaixe o zip e instale pelo KernelSU.")
+            .setNegativeButton("Depois", null)
+
+        if (update.zipUrl.startsWith("http")) {
+            dialog.setPositiveButton("Baixar") { _, _ -> openExternal(Uri.parse(update.zipUrl)) }
         }
+        if (update.changelog.startsWith("http")) {
+            dialog.setNeutralButton("Novidades") { _, _ -> openExternal(Uri.parse(update.changelog)) }
+        }
+        dialog.show()
     }
 
     private fun showMessage(text: String) {
