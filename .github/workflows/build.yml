@@ -3,7 +3,11 @@ name: Build APK
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -24,9 +28,21 @@ jobs:
       - name: Rename APK
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk "out/IntegrityBox-${GITHUB_RUN_NUMBER}.apk"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            NAME="IntegrityBox-${GITHUB_REF_NAME}.apk"
+          else
+            NAME="IntegrityBox-${GITHUB_RUN_NUMBER}.apk"
+          fi
+          cp app/build/outputs/apk/release/app-release.apk "out/$NAME"
 
       - uses: actions/upload-artifact@v4
         with:
           name: IntegrityBox-${{ github.run_number }}
           path: out/*.apk
+
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*.apk
+          generate_release_notes: true
